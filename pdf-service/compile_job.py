@@ -1,5 +1,6 @@
 """One isolated compiler process. No calls to the existing MCP API/state."""
 import argparse
+from functools import cache
 import hashlib
 import json
 import os
@@ -193,6 +194,11 @@ def _raise_package_capacity(bank_package):
     bank_package.MAX_RECORDS = max(bank_package.MAX_RECORDS, 20_000)
 
 
+def selected_releases(request):
+    banks = dict.fromkeys(item['ref'].split('/', 1)[0] for item in request['items'])
+    return {bank: request['releases'][bank] for bank in banks}
+
+
 def compile_job(directory, banks):
     # The deployment pins the installed upstream renderer, imported read-only.
     from physics_worksheet_mcp import __version__
@@ -210,7 +216,11 @@ def compile_job(directory, banks):
     out = Path(directory).resolve()
     request = json.loads((out/'request.json').read_text(encoding='utf8'))
     registry = BankRegistry(Path(banks))
-    catalog = Catalog(registry, list(request['releases']), request['releases'])
+    # Catalog and resolve_selection both load the same explicitly pinned releases.
+    # Reuse the verified objects only within this single-job compiler process.
+    registry.load = cache(registry.load)
+    bindings = selected_releases(request)
+    catalog = Catalog(registry, list(bindings), bindings)
     rows = []
     for item in request['items']:
         row = catalog.get(item['ref'])[2]

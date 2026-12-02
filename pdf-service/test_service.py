@@ -8,7 +8,7 @@ import unittest
 
 from starlette.testclient import TestClient
 from app import create_app
-from compile_job import _patch_renderer, _raise_package_capacity as raise_compile_capacity, sanitize_math_for_xelatex, sanitize_spec_for_xelatex
+from compile_job import _patch_renderer, _raise_package_capacity as raise_compile_capacity, sanitize_math_for_xelatex, sanitize_spec_for_xelatex, selected_releases
 from contract import PublicCatalog, RequestError
 from deploy_remote import _raise_package_capacity as raise_deploy_capacity
 
@@ -47,6 +47,15 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual([x['ref'].split('/')[0] for x in saved['items']], self.public_banks)
         self.assertEqual(self.post(self.body).json()['job_id'],job['job_id'])
         self.assertNotIn('releases',job)
+
+    def test_compiler_only_loads_pinned_banks_used_in_this_job(self):
+        single = {**self.body, 'items': self.body['items'][:1]}
+        request = self.catalog.request(single)
+        bank = self.public_banks[0]
+        self.assertEqual(selected_releases(request), {bank: self.catalog.releases[bank]})
+        del request['releases'][bank]
+        with self.assertRaises(KeyError):
+            selected_releases(request)
 
     def test_rejects_text_injection_other_banks_duplicates_and_drift(self):
         for change in ['body','other-bank','duplicate','fingerprint','unknown-field','too-many','title']:
