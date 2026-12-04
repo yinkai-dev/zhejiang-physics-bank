@@ -91,7 +91,21 @@ async function indexPage(catalog:Catalog,index:Summary[],papers:Map<string,Paper
     main.append(box);
   });
   const collections=el('div','collection-grid');
-  [...catalog.collections].filter(c=>c.target_year!==null).sort((a,b)=>(b.target_year||0)-(a.target_year||0)).forEach(c=>{const a=link('',`index.html?year=${c.target_year}&session=${c.target_session}`,'collection-card');a.append(el('span','eyebrow',c.target_session==='first'?'首考备考':'二考备考'),el('strong','collection-year',String(c.target_year)),el('span','',`${c.paper_count} 卷 · ${c.question_count} 题`),el('span','card-arrow','↗'));collections.append(a);});main.append(collections);
+  const sessions=new Map<string,{year:number;session:string;papers:number;questions:number}>();
+  for(const c of catalog.collections){
+    if(c.target_year===null || !c.target_session) continue;
+    const key=`${c.target_year}-${c.target_session}`;
+    const group=sessions.get(key) ?? {year:c.target_year,session:c.target_session,papers:0,questions:0};
+    group.papers+=c.paper_count;
+    group.questions+=c.question_count;
+    sessions.set(key,group);
+  }
+  for(const group of [...sessions.values()].sort((a,b)=>b.year-a.year)){
+    const a=link('',`index.html?year=${group.year}&session=${group.session}`,'collection-card');
+    a.append(el('span','eyebrow',group.session==='first'?'首考备考':'二考备考'),el('strong','collection-year',String(group.year)),el('span','',`${group.papers} 卷 · ${group.questions} 题`),el('span','card-arrow','↗'));
+    collections.append(a);
+  }
+  main.append(collections);
   const sourceAnswers=index.filter(q=>q.answer_status==='source').length,officialPapers=catalog.papers.filter(p=>p.exam_kind==='official').length;
   const info=el('p','catalog-note',`已收录 ${catalog.papers.length} 卷 · ${index.length} 道原题 · ${sourceAnswers} 题有来源答案。${officialPapers?`其中正式真题 ${officialPapers} 卷，其余为备考卷。`:'当前均为模拟、联考或诊断等备考卷。'}`);main.append(info);
   const layout=el('div','catalog-layout'),filterPanel=el('details','filters no-print');filterPanel.open=matchMedia('(min-width: 760px)').matches;

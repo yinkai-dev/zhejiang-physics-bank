@@ -5,7 +5,7 @@ from pathlib import Path
 
 ALLOWED_BANKS = frozenset({
     'zj-zhenti', 'zj-25-erkao', 'zj-25-shoukao', 'zj-26-erkao',
-    'zj-26-shoukao', 'zj-27-shoukao', 'zj-28-shoukao', 'zj-29-shoukao',
+    'zj-26-shoukao', 'zj-27-shoukao', 'zj-27-shoukao-2', 'zj-28-shoukao', 'zj-29-shoukao',
 })
 MAX_QUESTIONS = 50
 
