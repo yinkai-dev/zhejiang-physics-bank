@@ -5,6 +5,7 @@
 // how installs are rehearsed without a server.
 import fs from 'node:fs';
 import path from 'node:path';
+import { isIP } from 'node:net';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -79,7 +80,10 @@ export class Remote {
       // `dd bs=1` takes exactly the helper's bytes off stdin; the interpreter then reads the rest.
       const command = `mkdir -p ${this.remote.staging} && chmod 700 ${this.remote.staging} && dd bs=1 count=${this.script.length} of=${this.scriptFile} status=none && ${this.remote.python} -I ${this.scriptFile}`;
       assert(/^[A-Za-z0-9._/ &=-]+$/.test(command), `Unsafe remote command: ${command}`);
-      r = await this.exec('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4', this.config.ssh_host, command], [this.script, ...payload], { timeout, log });
+      const bindAddress = process.env.ZJPDF_SSH_BIND_ADDRESS;
+      if (bindAddress) assert(isIP(bindAddress), 'Invalid SSH bind address');
+      const bindArgs = bindAddress ? ['-b', bindAddress] : [];
+      r = await this.exec('ssh', [...bindArgs, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4', this.config.ssh_host, command], [this.script, ...payload], { timeout, log });
     }
     const found = r.stdout.split(/\r?\n/).reverse().find(l => l.startsWith('RESULT '));
     if (!found) throw Error(`Remote ${action} gave no result (exit ${r.status}): ${(r.failure?.message || r.stderr || r.stdout).trim().slice(-1500)}`);
