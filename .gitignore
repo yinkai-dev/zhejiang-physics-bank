@@ -25,6 +25,7 @@ test-results/
 Thumbs.db
 
 # Public data/images contain only the checked whitelist projection.
+/public/client/
 
 # Local agent tooling
 /.claude/

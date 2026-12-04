@@ -1,10 +1,25 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { cpSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
+import { writeClientData, type ClientDataManifest } from './scripts/lib/client-data.mjs';
+
+const BASE = '/zhejiang-physics-bank/';
+let clientManifest: ClientDataManifest;
 
 export default defineConfig({
-  base: '/zhejiang-physics-bank/',
+  base: BASE,
   plugins: [{
+    // 构建和开发启动前生成客户端精简目录与检索分片，注入带内容哈希的路径清单。
+    name: 'client-data',
+    config() {
+      clientManifest = writeClientData('public');
+      return { define: { __CLIENT_DATA__: JSON.stringify(clientManifest) } };
+    },
+    transformIndexHtml(html) {
+      const preload = `<link rel="preload" href="${BASE}${clientManifest.catalog}" as="fetch" crossorigin="anonymous">`;
+      return html.replace('</head>', `${preload}</head>`);
+    }
+  },{
     // Page descriptions quote the bank size; derive it from the published catalog.
     name: 'bank-summary',
     transformIndexHtml(html) {
