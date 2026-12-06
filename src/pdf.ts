@@ -1,7 +1,7 @@
 import type {Question,Selection} from './types';
 import {el,button} from './render';
 
-const endpoint='https://8.141.125.113';
+const endpoint='https://8.140.210.124';
 const lastJobKey='zhejiang-physics-last-pdf-v1';
 interface Job {job_id:string;status:string;expires_at:number;message?:string;question_count?:number;files?:{kind:string;url:string;pages:number;bytes:number}[];answers?:{requested:boolean;with_source_answer:number;missing:number;banks_without_package:string[]};}
 async function request(path:string,body?:unknown):Promise<Job> {

@@ -23,7 +23,7 @@ import { choosePdfSample } from './lib/pdf-sample.mjs';
 
 const DEFAULTS = {
   site_url: 'https://yinkai-dev.github.io/zhejiang-physics-bank/',
-  pdf_url: 'https://8.141.125.113',
+  pdf_url: 'https://8.140.210.124',
   pdf_origin: 'https://yinkai-dev.github.io',
   git_remote: 'origin', git_branch: 'main',
   remote: { python: '/opt/pwmcp/envs/v0.1.2-6910da0/bin/python', banks_root: '/srv/pwmcp/banks', service_root: '/opt/zjpdf', service: 'zjpdf', health: 'http://127.0.0.1:8781/bank-pdf/healthz', staging: '/var/tmp/zjpdf-deploy', engine_version: '0.1.2' },
