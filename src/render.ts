@@ -118,7 +118,8 @@ export function clearMath(node: HTMLElement) {
 function figure(b: Extract<Block, { type: 'figure' }>, label = '') {
   const fig = el('figure', 'source-figure'),
     img = el('img');
-  img.src = url(b.src);
+  // 构建产物里的题图是从同名 PNG 派生的灰度 WebP（scripts/lib/web-images.mjs）；开发时仍用 PNG。
+  img.src = url(import.meta.env.PROD ? b.src.replace(/\.png$/, '.webp') : b.src);
   img.alt = '原卷配图';
   img.width = b.width;
   img.height = b.height;

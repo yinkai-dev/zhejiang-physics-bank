@@ -30,3 +30,6 @@ Thumbs.db
 # Local agent tooling
 /.claude/
 /.agents/
+
+# Build-time WebP cache (scripts/lib/web-images.mjs)
+/.cache/

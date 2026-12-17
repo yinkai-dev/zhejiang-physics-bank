@@ -20,6 +20,7 @@ import { Remote, buildBlob, blobSpec, fileEntry, pendingChunks } from './lib/rem
 import { classifyStatus } from './lib/gitstate.mjs';
 import { request, describeError } from './lib/http.mjs';
 import { choosePdfSample } from './lib/pdf-sample.mjs';
+import { isWebp } from './lib/image-size.mjs';
 
 const DEFAULTS = {
   site_url: 'https://yinkai-dev.github.io/zhejiang-physics-bank/',
@@ -255,14 +256,20 @@ async function publishSite(pub, diff) {
     throw Error('等待 Pages 构建超时');
   });
   return step('线上站点验证', async () => {
-    const image = pub.index.length ? (pub.paper(pub.catalog.papers.at(-1).paper_id) || []).flatMap(q => JSON.stringify(q).match(/images\/[a-f0-9]{64}\.png/g) || [])[0] : null;
+    // 站点发布的是构建期从同名 PNG 派生的 WebP（scripts/lib/web-images.mjs）。
+    const image = pub.index.length ? (pub.paper(pub.catalog.papers.at(-1).paper_id) || []).flatMap(q => JSON.stringify(q).match(/images\/[a-f0-9]{64}\.png/g) || [])[0]?.replace(/\.png$/, '.webp') : null;
     for (const deadline = Date.now() + 480000; ; await sleep(6000)) {
       const live = await tryFetchJson(`${config.site_url}data/catalog.json?v=${pub.summary.version.slice(0, 12)}-${Date.now().toString(36)}`);
       if (live.ok && live.value.version === pub.summary.version) break;
       assert(Date.now() < deadline, `线上数据版本仍为 ${live.value?.version || live.error}`);
     }
     const checks = { catalog_version: pub.summary.version };
-    for (const [name, p] of Object.entries({ index: '', ...(image ? { image } : {}) })) { const { response: r } = await request(config.site_url + p, {}, { timeoutMs: 30000, read: r => r.arrayBuffer(), log: say }); assert(r.ok, `${name} HTTP ${r.status}`); checks[name] = r.status; }
+    for (const [name, p] of Object.entries({ index: '', ...(image ? { image } : {}) })) {
+      const { response: r, value } = await request(config.site_url + p, {}, { timeoutMs: 30000, read: r => r.arrayBuffer(), log: say });
+      assert(r.ok, `${name} HTTP ${r.status}`);
+      if (name === 'image') assert(isWebp(Buffer.from(value)), `线上题图不是 WebP：${p}`);
+      checks[name] = r.status;
+    }
     return { head, ...checks };
   });
 }

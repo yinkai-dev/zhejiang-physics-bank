@@ -29,6 +29,14 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r pdf-service/requirements.txt
       - run: python -m unittest discover -s pdf-service -p 'test_*.py' -v
+      # Build-time WebP copies of the figures; entries live under an encoder/parameter subdirectory.
+      - uses: actions/cache@v6
+        with:
+          path: .cache/web-images
+          key: web-images-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}
+          restore-keys: |
+            web-images-${{ hashFiles('package-lock.json') }}-
+            web-images-
       - run: npm run build
       - run: node scripts/check-public.mjs dist
       - uses: actions/configure-pages@v5
