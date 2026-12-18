@@ -1,4 +1,5 @@
 import type { AnswerStatus, Catalog, Paper, Question, Summary } from './types';
+import { loadPaperMath } from './math';
 
 export const base = import.meta.env.BASE_URL;
 export const url = (p: string) => base + p;
@@ -109,6 +110,7 @@ export function getPaper(id: string): Promise<Question[]> {
   if (!paperCache.has(id)) {
     const p = getPaperMap().then(map => {
       const h = map.get(id)?.h;
+      loadPaperMath(id, h);
       const suffix = h ? `?v=${encodeURIComponent(h)}` : '';
       return json<{ questions: Question[] }>('data/papers/' + encodeURIComponent(id) + '.json' + suffix).then(r => r.questions);
     });

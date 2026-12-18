@@ -3,8 +3,10 @@ import { cpSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { defineConfig, type Logger } from 'vite';
 import { writeClientData, type ClientDataManifest } from './scripts/lib/client-data.mjs';
 import { convertDistImages } from './scripts/lib/web-images.mjs';
+import { writeMathData } from './scripts/lib/math-prerender.mjs';
 
 const BASE = '/zhejiang-physics-bank/';
+const PAGES = ['index', 'paper', 'question', 'worksheet', 'about'];
 let clientManifest: ClientDataManifest;
 let outDir = 'dist';
 let logger: Logger;
@@ -12,11 +14,15 @@ let logger: Logger;
 export default defineConfig({
   base: BASE,
   plugins: [{
-    // 构建和开发启动前生成客户端精简目录与检索分片，注入带内容哈希的路径清单。
+    // 构建和开发启动前生成客户端精简目录、检索分片和预渲染公式，注入带内容哈希的路径清单。
     name: 'client-data',
-    config() {
+    async config() {
       clientManifest = writeClientData('public');
-      return { define: { __CLIENT_DATA__: JSON.stringify(clientManifest) } };
+      const started = Date.now();
+      const math = await writeMathData('public', { cacheDir: '.cache/math-svg' });
+      const s = math.stats;
+      console.log(`math-prerender: ${s.papers} 卷 ${s.formulas} 个公式，新渲染 ${s.rendered}，未预渲染 ${s.fallback}，字形 ${s.glyphs}，${Math.round((Date.now() - started) / 1000)} 秒`);
+      return { define: { __CLIENT_DATA__: JSON.stringify({ ...clientManifest, math: math.manifest }) } };
     },
     transformIndexHtml(html) {
       const preload = `<link rel="preload" href="${BASE}${clientManifest.catalog}" as="fetch" crossorigin="anonymous">`;
@@ -64,5 +70,9 @@ export default defineConfig({
       logger.info(`web-images: ${s.images} 张题图 ${mb(s.png_bytes)} MB → ${mb(s.webp_bytes)} MB（${ratio}%），新编码 ${s.encoded}，缓存命中 ${s.cached}，${Math.round((Date.now() - started) / 1000)} 秒`);
     }
   }],
-  build: {rollupOptions:{input:Object.fromEntries(['index','paper','question','worksheet','about'].map(n=>[n,resolve(process.cwd(),n+'.html')]))}}
+  build: {rollupOptions:{input:Object.fromEntries(PAGES.map(n=>[n,resolve(process.cwd(),n+'.html')]))}},
+  // 依赖扫描只看站点页面；否则开发服务器会扫遍积累库里的几百个 HTML，期间请求一直挂起。
+  optimizeDeps: {entries: PAGES.map(n=>n+'.html')},
+  // 开发服务器不监听与站点源码无关的大目录（本机来源、积累库、构建产物和缓存，合计十几万个文件）。
+  server: {watch: {ignored: ['**/.local/**', '**/.cache/**', '**/dist/**', '**/未发布积累库/**', '**/高一未发布积累库/**']}}
 });

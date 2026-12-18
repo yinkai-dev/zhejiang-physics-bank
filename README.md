@@ -48,6 +48,8 @@ npm run preview -- --port 4173
 
 `vite build` 结束时会把 `dist/images/` 里的题图转成灰度 WebP（试卷都是黑白印刷，像素尺寸不变），题图体积约为原 PNG 的八分之一；`public/images/` 仍是 PNG，`npm run dev` 也直接用 PNG。编码结果缓存在 `.cache/web-images/`，本机首次全量转换约一分半，之后只编码新增题图。质量等参数只在 `scripts/lib/web-images.mjs` 里定义，见 [题图 WebP 瘦身计划](docs/题图WebP瘦身计划.md)。
 
+公式也在构建和开发启动时预渲染成 SVG（`scripts/lib/math-prerender.mjs`），用的 MathJax 版本和设置与页面相同，页面打开试卷时直接插入，不再下载约 700 KB 的 MathJax；只有缺预渲染结果的公式才会临时加载 MathJax。结果缓存在 `.cache/math-svg/`，首次全量渲染约 30 秒，之后约 1 秒。
+
 构建及开发启动时会自动从 `public/data/` 派生精简的客户端分片到 `public/client/`（已在 `.gitignore` 中忽略，不入库）。生产环境通过 `public/sw.js` 缓存带内容哈希的静态分片、单卷 JSON 与图片；如线上出现缓存异常需要紧急停用 Service Worker，可将 `public/sw.js` 替换为仅执行 `self.registration.unregister()` 的自注销脚本并推送部署。
 
 ### 更新题库

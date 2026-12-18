@@ -4,6 +4,7 @@
    字号 12/14/16/18/20/24/30/36/48；配色来自 design/design-tokens.json。 */
 import './style.css';
 import { getCatalog, getMeta, getPaper, getSearch, url } from './data';
+import { paperMathPath } from './math';
 import {
   el,
   link,
@@ -14,7 +15,6 @@ import {
   answerContent,
   aiReferenceContent,
   extractPreviewText,
-  initMath,
   typeset,
   typesetWhenVisible,
   clearMath,
@@ -957,8 +957,7 @@ async function paperPage(_catalog: Catalog, papers: Map<string, Paper>) {
     ),
   );
 
-  // 并行预热 MathJax 并加载试卷详情，互不阻塞。
-  initMath().catch(() => {});
+  // 公式已在构建时预渲染，随试卷数据并行加载；只有缺预渲染结果的公式才会加载 MathJax。
   const qs = await getPaper(p.paper_id);
   const actions = el('div', 'paper-actions no-print');
   actions.append(
@@ -999,7 +998,6 @@ async function singlePage(papers: Map<string, Paper>) {
   const qid = params.get('id') || '';
   const pid = resolvePaperId(qid, papers.keys());
   if (!pid) throw Error('没有找到这道题，请从题库目录重新选择。');
-  initMath().catch(() => {});
   const p = papers.get(pid)!,
     qs = await getPaper(p.paper_id),
     q = qs.find(item => item.id === qid);
@@ -1325,6 +1323,8 @@ function registerServiceWorker(catalog: Catalog) {
         toAbs(__CLIENT_DATA__.meta),
         ...Object.values(__CLIENT_DATA__.search).map(toAbs),
         ...catalog.papers.map(p => toAbs(`data/papers/${encodeURIComponent(p.paper_id)}.json${p.h ? '?v=' + encodeURIComponent(p.h) : ''}`)),
+        toAbs(__CLIENT_DATA__.math.glyphs),
+        ...catalog.papers.flatMap(p => (p.h ? [toAbs(paperMathPath(p.paper_id, p.h))] : [])),
       ];
       target.postMessage({ type: 'prune', keep });
     })

@@ -6,6 +6,9 @@ import { classifyPaper, normalizeSearch } from '../../src/domain.mjs';
 
 const sha = data => createHash('sha256').update(data).digest('hex');
 
+// Short content hash of one paper's public JSON: its cache-busting version and part of derived file names.
+export const paperHash = bytes => sha(bytes).slice(0, 10);
+
 /**
  * 基于公开数据目录构造精简客户端数据（精简目录、无正文元索引、按年级分片的全文检索）。
  */
@@ -18,7 +21,7 @@ export function buildClientData(root = 'public') {
   const papers = catalogRaw.papers.map((p, i) => {
     const paperFile = path.join(root, 'data/papers', `${p.paper_id}.json`);
     const paperBytes = fs.readFileSync(paperFile);
-    const h = sha(paperBytes).slice(0, 10);
+    const h = paperHash(paperBytes);
     paperIdxById.set(p.paper_id, i);
     paperGradeById.set(p.paper_id, classifyPaper(p).grade);
     return {

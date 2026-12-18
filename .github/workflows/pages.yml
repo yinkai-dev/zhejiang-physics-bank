@@ -29,14 +29,17 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r pdf-service/requirements.txt
       - run: python -m unittest discover -s pdf-service -p 'test_*.py' -v
-      # Build-time WebP copies of the figures; entries live under an encoder/parameter subdirectory.
+      # Build caches: WebP copies of the figures and pre-rendered formulas, each keyed internally by
+      # encoder/renderer settings, so restoring an older cache never mixes in stale output.
       - uses: actions/cache@v6
         with:
-          path: .cache/web-images
-          key: web-images-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}
+          path: |
+            .cache/web-images
+            .cache/math-svg
+          key: build-cache-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}
           restore-keys: |
-            web-images-${{ hashFiles('package-lock.json') }}-
-            web-images-
+            build-cache-${{ hashFiles('package-lock.json') }}-
+            build-cache-
       - run: npm run build
       - run: node scripts/check-public.mjs dist
       - uses: actions/configure-pages@v5

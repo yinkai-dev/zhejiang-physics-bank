@@ -1,5 +1,6 @@
 import type { AiReference, Block, Question, Paper } from './types';
 import { url } from './data';
+import { applyPrerenderedMath } from './math';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -74,7 +75,8 @@ export function typeset(node: HTMLElement) {
   mathQueue = mathQueue
     .catch(() => {})
     .then(async () => {
-      if (hasUnrenderedMath(node)) {
+      if (hasUnrenderedMath(node)) await applyPrerenderedMath(node);
+      if (node.isConnected && hasUnrenderedMath(node)) {
         await initMath();
         if (node.isConnected && hasUnrenderedMath(node)) {
           await window.MathJax.typesetPromise([node]);
