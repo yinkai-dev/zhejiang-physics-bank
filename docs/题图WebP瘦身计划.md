@@ -120,7 +120,7 @@ img.src = url(import.meta.env.PROD ? b.src.replace(/\.png$/, '.webp') : b.src);
   - 解析 VP8 / VP8L / VP8X 头，宽高要等于 JSON 里的 `width`/`height`。
   - `public/images/<sha>.png` 必须存在，这样每张 WebP 都能追溯到一张已校验的 PNG。
   - `dist/images` 里不能剩下 PNG。目录内容要和引用集合（扩展名换成 `.webp` 之后）完全一致。
-- 体积上限从 `1024**3` 收紧为 `1e9`，与 GitHub 的“1 GB”取保守口径一致。超过 `8e8` 时往 stderr 打印预警，但不让检查失败。输出的 JSON 里保留 `bytes`。
+- 体积上限从 `1024**3` 收紧为 `1e9`，与 GitHub 的“1 GB”取保守口径一致。超过 `8e8` 时往 stderr 打印预警，但不让检查失败。输出的 JSON 里保留 `bytes`。（上线后补充：`public/` 模式不再设硬上限，超过 2 GB 只提醒，见执行计划。）
 
 ### 3.6 线上验证
 

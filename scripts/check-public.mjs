@@ -61,7 +61,8 @@ assert.deepEqual(fs.readdirSync(`${root}/data/papers`).sort(),catalog.papers.map
 function files(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(dir+'/'+e.name):[dir+'/'+e.name]);}
 const all=files(root);for(const file of all){assert(!/\.pdf$|\.jsonl$|SHA256SUMS|release\.json|\.pem$|\.key$/i.test(file), 'Private/source file '+file);if(/\.(json|html|js|txt)$/.test(file)){const s=fs.readFileSync(file,'utf8');assert(!/[A-Z]:\\(?:Users|yinkai_self)|[A-Z]:\/(?:Users|yinkai_self)|BEGIN (?:RSA |OPENSSH )?PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30}/.test(s),'Private string '+file);}}
 const bytes=all.reduce((s,p)=>s+fs.statSync(p).size,0);
-// GitHub Pages caps a published site at 1 GB; public/ is not published as-is and keeps the old bound.
+// GitHub Pages caps a published site at 1 GB, so only dist/ has a hard bound. public/ is the git source
+// (original PNGs) and is never published as-is; past 2 GB it only warns that the images should leave git.
 if(published){assert(bytes<1e9,`Published site is ${bytes} bytes, over the 1 GB Pages limit`);if(bytes>8e8)console.error(`warning: published site is ${(bytes/1e6).toFixed(0)} MB, close to the 1 GB Pages limit`);}
-else assert(bytes<1024**3);
+else if(bytes>2e9)console.error(`warning: public/ is ${(bytes/1e6).toFixed(0)} MB; consider moving the source images out of git`);
 console.log(JSON.stringify({root,version:catalog.version,papers:catalog.papers.length,questions:ids.size,answers:counts,images:images.size,files:all.length,bytes},null,2));
