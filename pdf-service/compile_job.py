@@ -159,6 +159,28 @@ def sanitize_spec_for_xelatex(spec):
     return spec
 
 
+def _measurement_table_columns(block, tex):
+    """Let the units column size itself when a wide measurement table has short data cells."""
+    if block.get('type') != 'table' or not block['rows']:
+        return tex
+    rows = block['rows']
+    columns = len(rows[0])
+    if columns < 8 or any(len(row) != columns for row in rows):
+        return tex
+    labels = [row[0] for row in rows]
+    if not any(b.get('type') == 'math' and len(b.get('value', '')) >= 12
+               for cell in labels for b in cell):
+        return tex
+    if any(sum(len(b.get('value', '')) for b in cell) > 48 or
+           any(b.get('type') not in ('text', 'math') for b in cell) for cell in labels):
+        return tex
+    # Use the width of the longest rendered label, letting tabularx divide the rest.
+    fields = r'}{>{\centering\arraybackslash}X|}}'
+    prefix = r'\begin{tabularx}{\linewidth}{|'
+    return tex.replace(prefix + '*{' + str(columns) + fields,
+                       prefix + 'c|*{' + str(columns - 1) + fields, 1)
+
+
 def _patch_renderer(renderer, safety):
     """为冻结 0.1.2 渲染器补充缺字字符映射，并避免带图选项触发图片顺序错位的 sideall 布局。"""
     safety._UNICODE_MATH.setdefault('★', r'\bigstar')
@@ -170,6 +192,13 @@ def _patch_renderer(renderer, safety):
     if getattr(renderer._structured_tex, '_zjpdf_patched', False):
         return
     orig_structured = renderer._structured_tex
+    if hasattr(renderer, '_inline_tex'):
+        orig_inline = renderer._inline_tex
+
+        def _inline_with_units(block):
+            return _measurement_table_columns(block, orig_inline(block))
+
+        renderer._inline_tex = _inline_with_units
 
     def _safe_structured(question, body, heading, asset_files):
         has_choice_figs = any(

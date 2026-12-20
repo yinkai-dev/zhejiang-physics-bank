@@ -8,7 +8,7 @@ import unittest
 
 from starlette.testclient import TestClient
 from app import create_app
-from compile_job import _patch_renderer, _raise_package_capacity as raise_compile_capacity, sanitize_math_for_xelatex, sanitize_spec_for_xelatex, selected_releases
+from compile_job import _measurement_table_columns, _patch_renderer, _raise_package_capacity as raise_compile_capacity, sanitize_math_for_xelatex, sanitize_spec_for_xelatex, selected_releases
 from contract import PublicCatalog, RequestError
 from deploy_remote import _raise_package_capacity as raise_deploy_capacity
 
@@ -176,6 +176,17 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(dummy.MAX_FILE_BYTES, 32 * 1024 * 1024)
             self.assertEqual(dummy.MAX_IMAGE_BYTES, 8 * 1024 * 1024)
             self.assertEqual(dummy.MAX_RECORDS, 20_000)
+
+    def test_measurement_table_gives_first_column_room_without_changing_content(self):
+        label = [{'type':'math', 'value':r'\quad v/(\mathrm{m\cdot s^{-1}})'}]
+        cells = [[{'type':'text', 'value':str(i)}] for i in range(8)]
+        block = {'type':'table', 'rows':[[label,*cells]]}
+        tex = r'\begin{tabularx}{\linewidth}{|*{9}{>{\centering\arraybackslash}X|}}\hline ' + label[0]['value']
+        result = _measurement_table_columns(block,tex)
+        self.assertIn(r'{|c|*{8}',result)
+        self.assertEqual(result.split(r'\hline')[-1],tex.split(r'\hline')[-1])
+        block['rows'][0][0]=[{'type':'text','value':'x'}]
+        self.assertEqual(_measurement_table_columns(block,tex),tex)
 
     def test_patch_renderer_maps_ratio_and_sum_glyphs(self):
         class DummyRenderer:
