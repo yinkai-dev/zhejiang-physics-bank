@@ -4,6 +4,7 @@ export const WEB_IMAGE_GRAYSCALE: boolean;
 
 export interface WebImageStats {
   images: number;
+  jpeg_bytes?: number;
   png_bytes: number;
   webp_bytes: number;
   encoded: number;

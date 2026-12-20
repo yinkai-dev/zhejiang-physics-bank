@@ -20,7 +20,7 @@ import { Remote, buildBlob, blobSpec, fileEntry, pendingChunks } from './lib/rem
 import { classifyStatus } from './lib/gitstate.mjs';
 import { request, describeError } from './lib/http.mjs';
 import { choosePdfSample } from './lib/pdf-sample.mjs';
-import { isWebp } from './lib/image-size.mjs';
+import { isWebp, jpegSize } from './lib/image-size.mjs';
 
 const DEFAULTS = {
   site_url: 'https://yinkai-dev.github.io/zhejiang-physics-bank/',
@@ -33,7 +33,7 @@ const DATA_PATHS = ['public/data', 'public/images', 'metadata/paper-catalog.json
 const BUNDLE_FILES = ['pdf-service/app.py', 'pdf-service/contract.py', 'pdf-service/compile_job.py', 'pdf-service/test_service.py', 'pdf-service/requirements.txt', 'pdf-service/README.md', 'pdf-service/zjpdf.service', 'pdf-service/deploy_remote.py', 'public/data/catalog.json', 'public/data/questions-index.json'];
 
 const [command = 'status', ...rest] = process.argv.slice(2);
-const args = parseArgs(rest, { flags: ['dry-run', 'verify', 'skip-sync', 'allow-change', 'server', 'json'], values: ['scope', 'message', 'bundle', 'paper-meta', 'ai-references'] });
+const args = parseArgs(rest, { flags: ['dry-run', 'verify', 'skip-sync', 'allow-change', 'server', 'json'], values: ['scope', 'message', 'bundle', 'paper-meta', 'ai-references','jpeg-map'] });
 const local = loadConfig();
 const config = { ...DEFAULTS, ...local, remote: { ...DEFAULTS.remote, ...(local.remote || {}) } };
 const dryRun = !!args['dry-run'];
@@ -87,7 +87,7 @@ const publicState = () => { const p = loadPublicDir('public'); return { ...p, su
 function gitState() {
   const branch = git('rev-parse', '--abbrev-ref', 'HEAD'), head = git('rev-parse', 'HEAD');
   // Untrimmed on purpose: the first status column of the first line may be a space.
-  const changes = classifyStatus(execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }), DATA_PATHS);
+  const changes = classifyStatus(execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }), DATA_PATHS);
   const ref = `${config.git_remote}/${config.git_branch}`;
   const hasRef = gitOk('rev-parse', '--verify', '--quiet', ref);
   return {
@@ -147,6 +147,19 @@ async function smokeJob(pub, preferred) {
   const papers = new Map(pub.catalog.papers.map(p => [p.paper_id, p]));
   const pool = preferred.length ? pub.index.filter(q => preferred.includes(q.id)) : pub.index.filter(q => q.paper_id === pub.catalog.papers.at(-1).paper_id);
   const chosen = choosePdfSample(pool, papers);
+  if (args['jpeg-map']) {
+    const figure = b => b.type === 'figure' && b.src.endsWith('.jpg');
+    const sample = pub.catalog.papers.map(p => p.paper_id);
+    let covered = false;
+    for (const id of sample) {
+      const q = pub.paper(id).find(q => q.body.some(figure) && q.answer.body.some(figure));
+      if (!q) continue;
+      if (!chosen.some(v => v.id === q.id)) chosen.push(pub.index.find(v => v.id === q.id));
+      covered = true;
+      break;
+    }
+    assert(covered, '迁移自检需要题面与答案均有 JPEG 的题目');
+  }
   assert(chosen.length, 'PDF 自检找不到公开题目');
   const body = { title: `发布自检 ${stamp.slice(0, 16)}`, answers: true, items: chosen.map(q => ({ id: q.id, fingerprint: q.fingerprint })) };
   const headers = { 'Content-Type': 'application/json', Origin: config.pdf_origin };
@@ -256,8 +269,8 @@ async function publishSite(pub, diff) {
     throw Error('等待 Pages 构建超时');
   });
   return step('线上站点验证', async () => {
-    // 站点发布的是构建期从同名 PNG 派生的 WebP（scripts/lib/web-images.mjs）。
-    const image = pub.index.length ? (pub.paper(pub.catalog.papers.at(-1).paper_id) || []).flatMap(q => JSON.stringify(q).match(/images\/[a-f0-9]{64}\.png/g) || [])[0]?.replace(/\.png$/, '.webp') : null;
+    // JPEG 按内容哈希原样交付，旧版 PNG 仍按 WebP 验证。
+    const image = pub.index.length ? (pub.paper(pub.catalog.papers.at(-1).paper_id) || []).flatMap(q => JSON.stringify(q).match(/images\/[a-f0-9]{64}\.(?:png|jpg)/g) || [])[0]?.replace(/\.png$/, '.webp') : null;
     for (const deadline = Date.now() + 480000; ; await sleep(6000)) {
       const live = await tryFetchJson(`${config.site_url}data/catalog.json?v=${pub.summary.version.slice(0, 12)}-${Date.now().toString(36)}`);
       if (live.ok && live.value.version === pub.summary.version) break;
@@ -267,7 +280,11 @@ async function publishSite(pub, diff) {
     for (const [name, p] of Object.entries({ index: '', ...(image ? { image } : {}) })) {
       const { response: r, value } = await request(config.site_url + p, {}, { timeoutMs: 30000, read: r => r.arrayBuffer(), log: say });
       assert(r.ok, `${name} HTTP ${r.status}`);
-      if (name === 'image') assert(isWebp(Buffer.from(value)), `线上题图不是 WebP：${p}`);
+      if (name === 'image' && p.endsWith('.jpg')) {
+        const data = Buffer.from(value);
+        jpegSize(data);
+        assert.equal(sha(data), path.basename(p,'.jpg'), '线上 JPEG 内容不一致');
+      } else if (name === 'image') assert(isWebp(Buffer.from(value)), `线上题图不是 WebP：${p}`);
       checks[name] = r.status;
     }
     return { head, ...checks };
@@ -301,6 +318,7 @@ async function run() {
   }
   if (!dryRun) await step('导出公开投影', () => {
     const exportArgs = args['allow-change'] ? ['--allow-change'] : [];
+    if (args['jpeg-map']) exportArgs.push('--jpeg-map', path.resolve(args['jpeg-map']));
     if (args['ai-references']) exportArgs.push('--ai-references', path.resolve(args['ai-references']));
     return lastJson(runNode('scripts/export-bank.mjs', exportArgs, { capture: true }));
   });

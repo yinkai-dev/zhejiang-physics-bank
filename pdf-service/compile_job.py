@@ -212,6 +212,12 @@ def compile_job(directory, banks):
     if __version__ != '0.1.2':
         raise ValueError('Renderer version mismatch')
     _raise_package_capacity(bank_package)
+    # -I excludes the script directory. Load only the helper in this verified bundle.
+    import importlib.util
+    helper_spec = importlib.util.spec_from_file_location('zjpdf_deploy', Path(__file__).with_name('deploy_remote.py'))
+    helper = importlib.util.module_from_spec(helper_spec)
+    helper_spec.loader.exec_module(helper)
+    helper.enable_answer_jpeg()
     _patch_renderer(renderer, safety)
     out = Path(directory).resolve()
     request = json.loads((out/'request.json').read_text(encoding='utf8'))

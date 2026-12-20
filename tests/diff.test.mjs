@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {diffPublic} from '../scripts/lib/diff.mjs';
+import {diffPublic,assertJpegMigration} from '../scripts/lib/diff.mjs';
 
 const question=(id,over={})=>({id,paper_id:'bank--p1',source_question_id:id,number:'1',order:1,type:'单选题',topics:['力学'],answer_status:'source',fingerprint:'f-'+id,body:[{type:'text',value:'题干 '+id}],choices:[],answer:{status:'source',key:'A',body:[]},...over});
 const paper=(id,count,over={})=>({paper_id:id,collection_id:'bank',source_document_id:id,title:'物理卷-2611 '+id,target_year:2027,target_session:'first',exam_year:2026,exam_month:11,exam_date:null,date_basis:'source_title_yymm',exam_kind:'practice',official_session:null,original_classification:'2027 首考',question_count:count,source_answer_count:count,metadata_review_status:'x',...over});
@@ -55,4 +55,21 @@ test('paper metadata edits are reported without blocking',()=>{
 test('first export against an empty projection adds everything',()=>{
   const d=diffPublic({catalog:{papers:[],version:null},index:[],paper:()=>null},base());
   assert.equal(d.blocking,false);assert.equal(d.added_questions.length,2);
+});
+
+test('JPEG migration may rebind exactly the audited images, never a new answer or geometry',()=>{
+  const png='c'.repeat(64),jpg='d'.repeat(64);
+  const old=base(),after=base();
+  const oldQ=old.paper('bank--p1')[0], newQ=after.paper('bank--p1')[0];
+  oldQ.body.push({type:'figure',src:'images/'+png+'.png',width_mm:40});
+  newQ.body.push({type:'figure',src:'images/'+jpg+'.jpg',width_mm:40});
+  after.index[0].fingerprint=newQ.fingerprint='rebound';
+  const map={images:{[png]:jpg},fp:{q1:['f-q1','rebound'],q2:['f-q2','f-q2']}};
+  assertJpegMigration(old,after,map);
+  assertJpegMigration(after,after,map);
+  newQ.answer.key='B';
+  assert.throws(()=>assertJpegMigration(old,after,map),/non-image/);
+  newQ.answer.key='A';
+  newQ.body[1].width_mm++;
+  assert.throws(()=>assertJpegMigration(old,after,map),/non-image/);
 });

@@ -1,4 +1,4 @@
-// Pixel dimensions read straight from PNG / WebP headers, without decoding.
+// Pixel dimensions read straight from JPEG, PNG and WebP headers, without decoding.
 // Shared by the build-time WebP conversion and the dist check.
 
 const ascii = (buf, start, end) => buf.toString('latin1', start, end);
@@ -25,4 +25,33 @@ export function webpSize(buf) {
   }
   if (chunk === 'VP8X') return { width: buf.readUIntLE(24, 3) + 1, height: buf.readUIntLE(27, 3) + 1 };
   throw Error('Unknown WebP chunk ' + JSON.stringify(chunk));
+}
+
+// JPEG Q75 can be progressive (SOF2). Skip APP/COM data by segment length.
+export function jpegSize(buf) {
+  if (buf.length < 12 || buf.readUInt16BE(0) !== 0xffd8 ||
+      buf.readUInt16BE(buf.length - 2) !== 0xffd9) throw Error('Not a JPEG');
+  let pos = 2;
+  while (pos < buf.length - 4) {
+    if (buf[pos++] !== 255) break;
+    while (buf[pos] === 255) pos++;
+    const marker = buf[pos++];
+    if (marker === 0xda || marker === 0xd9 || pos + 2 > buf.length) break;
+    const size = buf.readUInt16BE(pos);
+    if (size < 2 || pos + size > buf.length) break;
+    if (marker === 0xc0 || marker === 0xc2) {
+      if (size !== 11 || buf[pos + 2] !== 8 || buf[pos + 7] !== 1) throw Error('Expected grayscale JPEG');
+      const width = buf.readUInt16BE(pos + 5), height = buf.readUInt16BE(pos + 3);
+      if (!width || !height) break;
+      return { width, height };
+    }
+    pos += size;
+  }
+  throw Error('Invalid JPEG frame');
+}
+
+export function figureSize(src, data) {
+  if (src.endsWith('.jpg')) return jpegSize(data);
+  if (src.endsWith('.png')) return pngSize(data);
+  throw Error('Unexpected figure extension');
 }

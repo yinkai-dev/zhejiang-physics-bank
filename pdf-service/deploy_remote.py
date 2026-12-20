@@ -198,6 +198,46 @@ def _raise_package_capacity(bank_package):
     bank_package.MAX_RECORDS = max(bank_package.MAX_RECORDS, 20_000)
 
 
+def enable_answer_jpeg():
+    """Use a PDF-process-only reader for the pinned PNG-only 0.1.2 installation.
+
+    The MCP virtualenv, its registry and its import paths are never modified.
+    Refuse an unknown upstream revision instead of applying a partial patch.
+    """
+    import importlib.util
+    import tempfile
+    from physics_worksheet_mcp.bank import answers, release
+
+    if answers.ASSET_PATH.fullmatch('assets/' + 'a'*64 + '.jpg'):
+        return
+    source = Path(answers.__file__).read_text(encoding='utf-8')
+    schema_text = (answers.EXTENSION / 'answer-package.schema.json').read_text(encoding='utf-8')
+    need(sha(source.encode()) == 'd5d38473675e9b5bf19e490a651650913f9ce99c572772cfb26d6a68dc29b1e8'
+         and sha(schema_text.encode()) == '79d3a8a89d7b5fef853da5303b7a07061eb86776e85f07ff50321fa7d9d111fb',
+         'unrecognized answer reader; check the installed engine')
+    for old, new in (
+        (r'assets/[a-f0-9]{64}\.png', r'assets/[a-f0-9]{64}\.(?:png|jpg)'),
+        ('f"assets/{asset_id}.png"', 'f"assets/{asset_id}" + (".jpg" if asset["media_type"] == "image/jpeg" else ".png")'),
+        ('io._image_info(data) != ("image/png",', 'io._image_info(data) != (asset["media_type"],'),
+    ):
+        need(source.count(old) == 1, 'incompatible answer reader')
+        source = source.replace(old, new)
+    schema = json.loads(schema_text)
+    fields = schema['$defs']['asset']['properties']
+    fields['path']['pattern'] = r'^assets/[a-f0-9]{64}\.(?:png|jpg)$'
+    fields['media_type'] = {'enum': ['image/png', 'image/jpeg']}
+    with tempfile.TemporaryDirectory(prefix='pdf-reader-') as tmp:
+        py = Path(tmp) / 'jpeg_answers.py'
+        py.write_text(source, encoding='utf-8')
+        (py.parent/'answer-package.schema.json').write_text(json.dumps(schema), encoding='utf-8')
+        spec = importlib.util.spec_from_file_location(answers.__package__ + '.jpeg_answers', py)
+        reader = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(reader)
+        reader.EXTENSION = py.parent
+        reader._validators()  # Both validators and their schema are cached in this process.
+        release.VerifiedAnswerPackage = reader.VerifiedAnswerPackage
+
+
 def action_install(cfg, args):
     """Install one bank release next to the existing ones. The MCP pointer file is not touched."""
     from physics_worksheet_mcp import __version__
@@ -205,6 +245,7 @@ def action_install(cfg, args):
     from physics_worksheet_mcp.bank.release import verify_release
     need(__version__ == cfg.get('engine_version', '0.1.2'), 'renderer version mismatch: ' + __version__)
     _raise_package_capacity(bank_package)
+    enable_answer_jpeg()
     bank, release, sums_sha = args['bank'], args['release_id'], args['release_sums_sha256']
     need(HEX64.match(sums_sha), 'invalid checksum')
     target = release_dir(cfg, bank, release)

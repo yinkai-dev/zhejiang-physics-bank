@@ -2,6 +2,7 @@
 // must stay byte-identical (the only allowed change is gaining a source answer); everything else
 // is reported as blocking unless the caller explicitly allows changes.
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { canonical, readJson } from './common.mjs';
@@ -72,3 +73,37 @@ export function describeDiff(d) {
 }
 
 export const diffSummary = d => ({ ...Object.fromEntries(['added_papers', 'removed_papers', 'paper_meta_changed', 'changed_questions'].map(k => [k, d[k]])), added_question_count: d.added_questions.length, removed_questions: d.removed_questions, answers_gained_count: d.answers_gained.length, blocking: d.blocking, totals: d.totals });
+
+// A migration may only change content addresses and the fingerprints bound to them.
+// The mapping comes from an independent re-encoding and release audit, never from the public output.
+export function assertJpegMigration(previous, next, mapping) {
+  assert.deepEqual(previous.catalog.papers, next.catalog.papers, 'Paper metadata changed');
+  const allowed = (before, after, label) => {
+    assert.equal(before.length, after.length, 'Row count changed');
+    for (let i=0; i<before.length; i++) {
+      const q = before[i], expected = structuredClone(q), pair = mapping.fp[q.id];
+      assert(pair && pair.length === 2 && pair.includes(q.fingerprint), 'Unknown source fingerprint '+q.id);
+      expected.fingerprint = pair[1];
+      if (expected.ai_reference) {
+        assert.equal(expected.ai_reference.question_sha256, q.fingerprint);
+        expected.ai_reference.question_sha256 = pair[1];
+      }
+      function visit(b) {
+        if (!b || typeof b !== 'object') return;
+        if (b.type === 'figure') {
+          const id = b.src.slice(7,-4);
+          if (b.src.endsWith('.png')) {
+            assert.match(mapping.images[id] || '', /^[a-f0-9]{64}$/, 'Unknown source image');
+            b.src = 'images/'+mapping.images[id]+'.jpg';
+          } else assert(b.src.endsWith('.jpg') && targets.has(id), 'Unmapped JPEG');
+        }
+        for (const v of Object.values(b)) visit(v);
+      }
+      visit(expected);
+      assert.deepEqual(expected, after[i], label+' non-image changes '+q.id);
+    }
+  };
+  const targets = new Set(Object.values(mapping.images));
+  allowed(previous.index, next.index, 'index');
+  for (const p of next.catalog.papers) allowed(previous.paper(p.paper_id),next.paper(p.paper_id),p.paper_id);
+}

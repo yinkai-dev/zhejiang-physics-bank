@@ -46,7 +46,7 @@ npm run preview -- --port 4173
 
 开发和预览入口均使用 `/zhejiang-physics-bank/` 子路径。公式渲染器随站点发布，不依赖外部 CDN。
 
-`vite build` 结束时会把 `dist/images/` 里的题图转成灰度 WebP（试卷都是黑白印刷，像素尺寸不变），题图体积约为原 PNG 的八分之一；`public/images/` 仍是 PNG，`npm run dev` 也直接用 PNG。编码结果缓存在 `.cache/web-images/`，本机首次全量转换约一分半，之后只编码新增题图。质量等参数只在 `scripts/lib/web-images.mjs` 里定义，见 [题图 WebP 瘦身计划](docs/题图WebP瘦身计划.md)。
+题图默认使用灰度 JPEG Q75，题包、网页和 PDF 使用相同图片。构建校验每张图的哈希、宽高，JPEG 不再转码。历史 PNG 的 WebP 兼容逻辑见 [旧版题图方案](docs/题图WebP瘦身计划.md)。
 
 公式也在构建和开发启动时预渲染成 SVG（`scripts/lib/math-prerender.mjs`），用的 MathJax 版本和设置与页面相同，页面打开试卷时直接插入，不再下载约 700 KB 的 MathJax；只有缺预渲染结果的公式才会临时加载 MathJax。结果缓存在 `.cache/math-svg/`，首次全量渲染约 30 秒，之后约 1 秒。
 

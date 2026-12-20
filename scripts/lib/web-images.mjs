@@ -1,20 +1,18 @@
-// Build-time published copies of the figures: dist/images/<sha>.png → dist/images/<sha>.webp.
-// public/images keeps the PNG contract, and the PDF service renders from its own release PNGs;
-// only the copy in dist changes. Exams are printed in black and white, so the copy is flattened
-// onto white, desaturated and encoded as lossy WebP at the same pixel size.
+// JPEG is already encoded by ingestion. Only legacy releases need derived copies: dist/images/<sha>.png → dist/images/<sha>.webp.
+// Never transcode JPEG: the release, web and PDF must use identical bytes.
 import fs from 'node:fs';
 import { readFile, writeFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { pngSize, webpSize } from './image-size.mjs';
+import { pngSize, webpSize, jpegSize } from './image-size.mjs';
 
 export const WEB_IMAGE_QUALITY = 80;
 export const WEB_IMAGE_EFFORT = 6;
 export const WEB_IMAGE_GRAYSCALE = true;
 
-const PNG_NAME = /^[a-f0-9]{64}\.png$/;
+const ASSET_NAME = /^[a-f0-9]{64}\.(?:png|jpg)$/;
 
 // Cache subdirectory name; a different encoder build or parameter set starts a fresh one.
 export function encoderKey() {
@@ -41,7 +39,7 @@ async function readCached(file, size) {
 export async function convertDistImages(distDir, { cacheDir, concurrency = os.availableParallelism() }) {
   const imageDir = path.join(distDir, 'images');
   const names = fs.readdirSync(imageDir).sort();
-  const invalid = names.filter(n => !PNG_NAME.test(n));
+  const invalid = names.filter(n => !ASSET_NAME.test(n));
   if (invalid.length) throw Error(`Unexpected files in ${imageDir}: ${invalid.slice(0, 5).join(', ')}`);
   const cache = path.join(cacheDir, encoderKey());
   fs.mkdirSync(cache, { recursive: true });
@@ -53,6 +51,11 @@ export async function convertDistImages(distDir, { cacheDir, concurrency = os.av
     const sha = name.slice(0, 64), source = path.join(imageDir, name);
     const png = await readFile(source);
     if (createHash('sha256').update(png).digest('hex') !== sha) throw Error('Image content differs from its name: ' + name);
+    if (name.endsWith('.jpg')) {
+      jpegSize(png);
+      stats.jpeg_bytes = (stats.jpeg_bytes || 0) + png.length;
+      return;
+    }
     const size = pngSize(png), cached = path.join(cache, sha + '.webp');
     let webp = await readCached(cached, size);
     if (webp) stats.cached++;

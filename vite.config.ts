@@ -53,7 +53,7 @@ export default defineConfig({
       cpSync('node_modules/mathjax/LICENSE', 'dist/vendor/mathjax/LICENSE');
     }
   },{
-    // 题图发布副本：dist 里的 PNG 转成灰度 WebP，public/images 仍是 PNG 合同。
+    // 已入库 JPEG 直接发布。只为旧版 PNG 题库生成兼容副本。
     // public/ 在 renderStart 时已复制进 dist，所以这里能拿到全部题图。
     name: 'web-images',
     apply: 'build',
@@ -67,7 +67,7 @@ export default defineConfig({
       const s = await convertDistImages(outDir, { cacheDir: '.cache/web-images' });
       const mb = (n: number) => (n / 1e6).toFixed(1);
       const ratio = s.png_bytes ? ((100 * s.webp_bytes) / s.png_bytes).toFixed(1) : '0';
-      logger.info(`web-images: ${s.images} 张题图 ${mb(s.png_bytes)} MB → ${mb(s.webp_bytes)} MB（${ratio}%），新编码 ${s.encoded}，缓存命中 ${s.cached}，${Math.round((Date.now() - started) / 1000)} 秒`);
+      logger.info(`web-images: ${s.images} 张题图，JPEG 原样发布 ${mb(s.jpeg_bytes ?? 0)} MB，旧 PNG ${mb(s.png_bytes)} MB → ${mb(s.webp_bytes)} MB（${ratio}%），新编码 ${s.encoded}，缓存命中 ${s.cached}，${Math.round((Date.now() - started) / 1000)} 秒`);
     }
   }],
   build: {rollupOptions:{input:Object.fromEntries(PAGES.map(n=>[n,resolve(process.cwd(),n+'.html')]))}},

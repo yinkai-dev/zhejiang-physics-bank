@@ -10,12 +10,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { readJson, readLines, sha, canonical, pick, confined, effectiveAnswerStatus, parseArgs } from './lib/common.mjs';
-import { diffPublic, describeDiff, diffSummary, loadPublicDir } from './lib/diff.mjs';
+import { assertJpegMigration, diffPublic, describeDiff, diffSummary, loadPublicDir } from './lib/diff.mjs';
 import { awaitingFirstRelease } from './lib/paper-meta.mjs';
 import { verifySnapshot } from './lib/snapshot.mjs';
+import { figureSize } from './lib/image-size.mjs';
 import { validateReference } from './lib/ai-reference.mjs';
 
-const args = parseArgs(process.argv.slice(2), { flags: ['allow-change', 'verify-history'], values: ['ai-references'] });
+const args = parseArgs(process.argv.slice(2), { flags: ['allow-change', 'verify-history'], values: ['ai-references','jpeg-map'] });
 const write = (p, v) => { fs.mkdirSync(p.slice(0, p.lastIndexOf('/')), { recursive: true }); fs.writeFileSync(p, JSON.stringify(v) + '\n'); };
 const pointers = readJson('.local/banks/active.json');
 const report = readJson('.local/import-report.json');
@@ -46,10 +47,11 @@ function attachReference(q) {
   validateReference(ref, q);
   for (const block of ref.body) {
     if (block.type !== 'figure') continue;
-    assert(/^images\/[a-f0-9]{64}\.png$/.test(block.src));
+    assert(/^images\/[a-f0-9]{64}\.(?:png|jpg)$/.test(block.src));
     const base = fresh ? path.dirname(path.resolve(args['ai-references'])) : 'public';
     const data = fs.readFileSync(confined(base, block.src));
     assert.equal(sha(data), block.src.slice(7, -4), 'AI reference image digest mismatch');
+    assert.deepEqual(figureSize(block.src,data), {width:block.width, height:block.height});
     assets.set(block.src, data);
   }
   usedReferences[q.id] = ref;
@@ -72,11 +74,11 @@ function projectBlocks(blocks, assetMap, base, qid) {
         assert.equal(sha(bytes), a.runtime_sha256);
         assert.equal(bytes.length, a.bytes);
         assert.equal(a.asset_id, a.runtime_sha256);
-        const filename = `images/${a.asset_id}.png`;
-        assert.equal(a.media_type, 'image/png');
-        assert.equal(bytes.subarray(0,8).toString('hex'), '89504e470d0a1a0a');
-        assert.equal(bytes.readUInt32BE(16), a.width);
-        assert.equal(bytes.readUInt32BE(20), a.height);
+        assert(['image/jpeg','image/png'].includes(a.media_type));
+        const name = a.asset_id + (a.media_type === 'image/jpeg' ? '.jpg' : '.png');
+        assert.equal(a.path, 'assets/' + name);
+        const filename = 'images/' + name;
+        assert.deepEqual(figureSize(filename,bytes), {width:a.width,height:a.height});
         assets.set(filename, bytes);
         return {type:'figure',src:filename,width:a.width,height:a.height,width_mm:a.width_mm,...(a.source_layout?.row_group ? {row_group:a.source_layout.row_group} : {})};
       }
@@ -146,7 +148,9 @@ assert(Object.keys(incoming).every(id => Object.hasOwn(usedReferences, id)), 'AI
 const version = sha(canonical({papers,index,source_releases:active,
   ...(Object.keys(usedReferences).length ? {ai_references:usedReferences} : {})}));
 // Regression guard against the projection currently on disk (normally the last published one).
-const diff = diffPublic(previous, {catalog:{papers,version},index,paper:id=>details.get(id)||null});
+const projection = {catalog:{papers,version},index,paper:id=>details.get(id)||null};
+if (args['jpeg-map']) assertJpegMigration(previous,projection,readJson(args['jpeg-map']));
+const diff = diffPublic(previous,projection);
 for (const line of describeDiff(diff)) console.error(line);
 assert(!diff.blocking || args['allow-change'], 'Published questions would be removed or changed. Stop and confirm with the owner; then re-run with --allow-change.');
 // Explicit generated output directories only. Stale files are removed only when changes were allowed.

@@ -93,7 +93,7 @@ test('convertDistImages rejects unexpected names and content that differs from i
 
 // check-public in dist mode, against a one-paper projection cut from the real public data
 // (the paper with the fewest figures, to keep the encoding quick).
-function onePaperProjection() {
+async function onePaperProjection(ext) {
   const catalog = JSON.parse(fs.readFileSync('public/data/catalog.json', 'utf8'));
   const index = JSON.parse(fs.readFileSync('public/data/questions-index.json', 'utf8'));
   const figures = blocks => blocks.flatMap(b => (b.type === 'figure' ? [b] : b.type === 'table' ? b.rows.flat().flatMap(figures) : []));
@@ -115,15 +115,25 @@ function onePaperProjection() {
   write('data/catalog.json', { ...catalog, papers: [paper], collections: [collection],
     source_releases: { [paper.collection_id]: catalog.source_releases[paper.collection_id] } });
   write('data/questions-index.json', { ...index, questions: index.questions.filter(q => q.paper_id === paper.paper_id) });
-  fs.copyFileSync(`public/data/papers/${paper.paper_id}.json`, path.join(pub, 'data', 'papers', paper.paper_id + '.json'));
-  for (const src of srcs) fs.copyFileSync(path.join('public', src), path.join(pub, src));
-  return { root, pub, srcs };
+  const paths = new Map();
+  for (const src of srcs) {
+    const input = fs.readFileSync(path.join('public', src));
+    const content = src.endsWith(ext) ? input : ext === '.jpg'
+      ? await sharp(input).flatten({background:'#fff'}).toColourspace('b-w').jpeg({quality:75,mozjpeg:true}).toBuffer()
+      : await sharp(input).png().toBuffer();
+    const rel = 'images/' + sha(content) + ext;
+    paths.set(src,rel);
+    fs.writeFileSync(path.join(pub, rel), content);
+  }
+  fs.writeFileSync(path.join(pub, 'data', 'papers', paper.paper_id + '.json'),
+    JSON.stringify(doc, (key,v) => key === 'src' ? paths.get(v) : v));
+  return { root, pub, srcs: [...new Set(paths.values())] };
 }
 
 const checkPublic = dir => spawnSync(process.execPath, ['scripts/check-public.mjs', dir], { encoding: 'utf8' });
 
 test('check-public dist mode ties every WebP to its verified PNG', async () => {
-  const { root, pub, srcs } = onePaperProjection();
+  const { root, pub, srcs } = await onePaperProjection('.png');
   const publicCheck = checkPublic(pub);
   assert.equal(publicCheck.status, 0, publicCheck.stderr);
 
@@ -167,4 +177,19 @@ test('check-public dist mode ties every WebP to its verified PNG', async () => {
   await fresh();
   fs.rmSync(path.join(pub, srcs[0]));
   fails(/ENOENT/, 'WebP without its public PNG');
+});
+
+test('JPEGs are published byte-for-byte and both build and dist reject replacement bytes', async () => {
+  const { root, pub, srcs } = await onePaperProjection('.jpg');
+  const dist = path.join(root, 'dist');
+  fs.cpSync(pub, dist, {recursive:true});
+  const stats = await convertDistImages(dist, { cacheDir: path.join(root,'cache') });
+  assert.equal(stats.encoded,0);
+  assert(stats.jpeg_bytes > 0);
+  const ok = checkPublic(dist);
+  assert.equal(ok.status,0,ok.stderr);
+  for (const src of srcs) assert.deepEqual(fs.readFileSync(path.join(pub,src)),fs.readFileSync(path.join(dist,src)));
+  fs.copyFileSync(path.join(pub,srcs[1]),path.join(dist,srcs[0]));
+  assert.match(checkPublic(dist).stderr,/Published JPEG bytes changed/);
+  await assert.rejects(convertDistImages(dist, {cacheDir:tmp()}),/differs from its name/);
 });
