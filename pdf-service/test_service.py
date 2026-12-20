@@ -198,8 +198,15 @@ class ServiceTests(unittest.TestCase):
             _TEXT_ESCAPES = {}
         _patch_renderer(DummyRenderer, DummySafety)
         self.assertEqual(DummySafety._TEXT_ESCAPES.get('∶'), ':')
+        self.assertEqual(DummySafety._TEXT_ESCAPES.get('⑪'), r'\textcircled{\scriptsize 11}')
+        self.assertEqual(DummySafety._TEXT_ESCAPES.get('ⅰ'), 'i')
         self.assertEqual(DummySafety._UNICODE_MATH.get('∑'), r'\sum')
         self.assertEqual(DummySafety._UNICODE_MATH.get('•'), r'\cdot')
+        self.assertEqual(DummySafety._UNICODE_MATH.get('∴'), r'\therefore')
+        self.assertEqual(DummySafety._UNICODE_MATH.get('∵'), r'\because')
+        self.assertEqual(DummySafety._UNICODE_MATH.get('△'), r'\triangle')
+        self.assertEqual(DummySafety._UNICODE_MATH.get('└'), r'\llcorner')
+        self.assertEqual(DummySafety._UNICODE_MATH.get('┤'), r'\dashv')
 
 
 if __name__=='__main__':unittest.main()

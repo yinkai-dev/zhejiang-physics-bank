@@ -183,12 +183,36 @@ def _measurement_table_columns(block, tex):
 
 def _patch_renderer(renderer, safety):
     """为冻结 0.1.2 渲染器补充缺字字符映射，并避免带图选项触发图片顺序错位的 sideall 布局。"""
-    safety._UNICODE_MATH.setdefault('★', r'\bigstar')
-    safety._UNICODE_MATH.setdefault('☆', r'\star')
-    safety._UNICODE_MATH.setdefault('∑', r'\sum')
-    safety._UNICODE_MATH.setdefault('•', r'\cdot')
-    safety._UNICODE_MATH.setdefault('⊂', r'\subset')
+    for char, cmd in (
+        ('★', r'\bigstar'),
+        ('☆', r'\star'),
+        ('∑', r'\sum'),
+        ('•', r'\cdot'),
+        ('∙', r'\cdot'),
+        ('⊂', r'\subset'),
+        ('∴', r'\therefore'),
+        ('∵', r'\because'),
+        ('ε', r'\varepsilon'),
+        ('′', r'{}^{\prime}'),
+        ('⇒', r'\Rightarrow'),
+        ('∆', r'\Delta'),
+        ('∟', r'\llcorner'),
+        ('└', r'\llcorner'),
+        ('┤', r'\dashv'),
+        ('∧', r'\wedge'),
+        ('△', r'\triangle'),
+        ('○', r'\circ'),
+        ('●', r'\bullet'),
+        ('ᵧ', r'{}_{\gamma}'),
+        ('ₐ', r'{}_{a}'),
+        ('ḋ', r'\dot{d}'),
+    ):
+        safety._UNICODE_MATH.setdefault(char, cmd)
     safety._TEXT_ESCAPES.setdefault('∶', ':')
+    for char, text in (('ⅰ', 'i'), ('ⅱ', 'ii'), ('ⅲ', 'iii'), ('ⅳ', 'iv'), ('ⅴ', 'v')):
+        safety._TEXT_ESCAPES.setdefault(char, text)
+    for num, char in enumerate('⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳', 11):
+        safety._TEXT_ESCAPES.setdefault(char, r'\textcircled{\scriptsize ' + str(num) + '}')
     if getattr(renderer._structured_tex, '_zjpdf_patched', False):
         return
     orig_structured = renderer._structured_tex
